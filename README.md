@@ -15,7 +15,7 @@ Each business (IO Web and Website Ninja) has its own workspace with separate pro
 
 - `index.html`, `styles.css`, `app.js`: the app, served by GitHub Pages
 - `supabase/setup.sql`: run once in the Supabase SQL Editor to create everything for a new setup
-- `supabase/002-…` to `005-…`: updates for a database created by an earlier version (run each once, in order)
+- `supabase/002-…` to `006-…`: updates for a database created by an earlier version (run each once, in order)
 
 ## Adding a teammate
 
@@ -49,3 +49,9 @@ The Site reviews page tracks the end-of-year health check of every client websit
 - Sites are grouped into weekly and quarterly reviews. Filter by status, SEO or non-SEO client, review schedule and reviewer.
 
 To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds our 29 websites, split into 11 reviewed weekly and 18 reviewed quarterly, to IO Web, with MOS, SEA, MAY and MFIMX marked as SEO clients. Codes other than MOS, SEA, MAY, MFIMX and EBO are suggestions you can change. Running it again only adds sites whose code isn't there yet.
+
+## Weekly site care
+
+Every Monday, each weekly client site gets a "Monday care" task in the Weekly site care project, due that day and linked to the site. Each task has five subtasks: check there's a backup from the last 24 hours (on 10Web, its Backups tab; on other hosts, make one), update plugins, update the theme, update WordPress core, then clear the cache and test the home page, menus and contact form. The PHP version is left out on purpose: test a PHP change on a staging copy first.
+
+To switch it on, run `supabase/006-weekly-site-care.sql` once in the Supabase SQL Editor, after `005`. It adds this coming Monday's tasks straight away and schedules next week's for 12:00 AM Monday, Singapore time, with Supabase's pg_cron. If pg_cron isn't available, it says so, and you can add each week's tasks by running `select public.create_weekly_site_care();`. Running it twice never adds the same site's task for the same Monday again.
