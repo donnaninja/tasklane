@@ -353,3 +353,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 @media (max-width: 620px) { .stats, .minis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .minis { grid-template-columns: minmax(0, 1fr); } .filter .field { min-width: 0; } .filter { flex: 1 1 140px; } }
 .drawer.still { animation: none; }
 .res-na { opacity: .7; }
+.sites tr.grp th { text-align: left; padding: 9px 14px; background: var(--sunken); font-family: var(--f-display); font-size: 14px; color: var(--fg); border-bottom: 1px solid var(--line); }
+.sites tr.grp th span { color: var(--muted); font-family: var(--f-body); font-weight: 500; font-size: 12.5px; margin-left: 4px; }
+.sites tr.grp { cursor: default; }
+.sites tbody tr.grp:hover { background: none; }

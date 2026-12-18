@@ -46,6 +46,6 @@ The Site reviews page tracks the end-of-year health check of every client websit
 - Non-SEO clients are flagged as an upsell opportunity when their SEO review is ⚠️ or ❌ or they have open SEO issues. You can also flag one by hand.
 - The summary at the top shows totals, sites with problems, upcoming renewals, SEO issues to fix, upsell opportunities and overall progress.
 - When a check is ⚠️ or ❌, Create task adds a task linked to that site and check, assigned to the site's reviewer (or you). It shows on the site and in My tasks.
-- Filter by status, SEO or non-SEO client, and reviewer.
+- Sites are grouped into weekly and quarterly reviews. Filter by status, SEO or non-SEO client, review schedule and reviewer.
 
-To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds 19 websites (the 18 in Atarim, which include our own two, plus Seabright Healthcare) to IO Web, with MOS, SEA, MAY and MFIMX marked as SEO clients. Codes other than MOS, SEA, MAY, MFIMX and EBO are suggestions you can change. Running it again only adds sites whose code isn't there yet.
+To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds our 29 websites, split into 11 reviewed weekly and 18 reviewed quarterly, to IO Web, with MOS, SEA, MAY and MFIMX marked as SEO clients. Codes other than MOS, SEA, MAY, MFIMX and EBO are suggestions you can change. Running it again only adds sites whose code isn't there yet.
