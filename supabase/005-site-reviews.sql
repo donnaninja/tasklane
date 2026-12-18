@@ -37,7 +37,7 @@ insert into public.client_sites (workspace_id, code, name, url, seo_client, chec
 select (select id from public.workspaces order by position, created_at limit 1), v.code, v.name, v.url, v.seo, v.checks::jsonb, v.notes
 from (values
   ('MOS', 'Moskito Island', 'https://moskito.com', true, '{}', ''),
-  ('SEA', '', '', true, '{}', ''),
+  ('SEA', 'Seabright Healthcare', 'https://seabrighthealthcare.com', true, '{}', ''),
   ('MAY', 'Mayan Sunrise', 'https://mayansunrise.com', true, '{}', 'New SEO client: expect a lot of SEO fixes. Spread them out over the next few months.'),
   ('MFIMX', 'MFI Mexico', 'https://mfi-mx.com', true, '{}', ''),
   ('EBO', 'East Bay Office', 'https://eastbayoffice.com', false, '{}', ''),
@@ -60,7 +60,7 @@ where not exists (select 1 from public.client_sites c where upper(c.code) = v.co
 
 -- Fill in names and URLs for the first five clients if an earlier version added them blank
 update public.client_sites c set name = v.name, url = v.url
-from (values ('MOS', 'Moskito Island', 'https://moskito.com'), ('MAY', 'Mayan Sunrise', 'https://mayansunrise.com'),
+from (values ('MOS', 'Moskito Island', 'https://moskito.com'), ('SEA', 'Seabright Healthcare', 'https://seabrighthealthcare.com'), ('MAY', 'Mayan Sunrise', 'https://mayansunrise.com'),
   ('MFIMX', 'MFI Mexico', 'https://mfi-mx.com'), ('EBO', 'East Bay Office', 'https://eastbayoffice.com')) as v (code, name, url)
 where c.code = v.code and c.url = '';
 

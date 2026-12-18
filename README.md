@@ -48,4 +48,4 @@ The Site reviews page tracks the end-of-year health check of every client websit
 - When a check is ⚠️ or ❌, Create task adds a task linked to that site and check, assigned to the site's reviewer (or you). It shows on the site and in My tasks.
 - Filter by status, SEO or non-SEO client, and reviewer.
 
-To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds the 19 websites from Atarim (17 client sites plus our own two) to IO Web, with MOS, SEA, MAY and MFIMX marked as SEO clients. Codes other than MOS, SEA, MAY, MFIMX and EBO are suggestions you can change. Running it again only adds sites whose code isn't there yet.
+To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds 19 websites (the 18 in Atarim, which include our own two, plus Seabright Healthcare) to IO Web, with MOS, SEA, MAY and MFIMX marked as SEO clients. Codes other than MOS, SEA, MAY, MFIMX and EBO are suggestions you can change. Running it again only adds sites whose code isn't there yet.
