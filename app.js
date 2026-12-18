@@ -36,7 +36,7 @@ const CHECKS = [
   ['footer', 'Footer and legal', 'Copyright year, privacy and cookie policy']
 ];
 const CHECK_NAME = Object.fromEntries(CHECKS.map(c => [c[0], c[1]]));
-const RESULTS = [['good', '✅', 'Good'], ['work', '⚠️', 'Needs work'], ['problem', '❌', 'Problem'], ['', '⏳', 'Not checked yet']];
+const RESULTS = [['good', '✅', 'Good'], ['work', '⚠️', 'Needs work'], ['problem', '❌', 'Problem'], ['na', '➖', 'Not needed for this site'], ['', '⏳', 'Not checked yet']];
 const RESULT = Object.fromEntries(RESULTS.map(r => [r[0], { icon: r[1], name: r[2] }]));
 const RENEWALS = [['domain', 'Domain'], ['hosting', 'Hosting'], ['ssl', 'SSL']];
 
@@ -356,7 +356,7 @@ function renderConnect() {
 /* ---------- Site reviews ---------- */
 const checkVal = (s, key) => s.checks[key] || '';
 const checksDone = s => CHECKS.filter(([k]) => checkVal(s, k)).length;
-// problem: any ❌ · work: any ⚠️ · pending: something not checked yet · good: every check ✅
+// problem: any ❌ · work: any ⚠️ · pending: something not checked yet · good: every check ✅ or not needed
 function siteState(s) {
   const vals = CHECKS.map(([k]) => checkVal(s, k));
   return vals.includes('problem') ? 'problem' : vals.includes('work') ? 'work' : vals.includes('') ? 'pending' : 'good';
