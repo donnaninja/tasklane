@@ -16,12 +16,29 @@ const I = {
   save: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 2.5v4h6v-4"/></svg>',
   info: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.9v.1"/></svg>',
   send: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/><path d="M14 3v10"/></svg>',
+  globe: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.6 3.7 2.6 6S9.8 12.3 8 14C6.2 12.3 5.4 10.3 5.4 8S6.2 3.7 8 2z"/></svg>',
+  ext: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5"/></svg>',
   logo: '<svg viewBox="0 0 16 16" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round"><path d="M3 5h7M3 8h10M3 11h5"/></svg>'
 };
 const STATUSES = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
 const STATUS_NAME = Object.fromEntries(STATUSES);
 const COLORS = ['#2E6A4E', '#35689E', '#A85E14', '#8A4F9E', '#B23838', '#2F8A8A'];
 const LOCAL_KEY = 'tasklane-local-v2';
+/* Site reviews: the checks every client website gets, and the four results a check can have. */
+const CHECKS = [
+  ['security', 'Security', 'SSL, malware, admin users, logins'],
+  ['functionality', 'Functionality', 'All pages, links, forms, menus, mobile'],
+  ['analytics', 'Analytics', 'Working and connected to Search Console'],
+  ['plugins', 'Plugins', 'All updated, unused ones deleted'],
+  ['seo', 'SEO review', 'Titles, sitemap, indexing, broken links'],
+  ['backups', 'Backups', 'Backups running and restorable'],
+  ['speed', 'Site speed', 'Pages load in 3 seconds or less'],
+  ['footer', 'Footer and legal', 'Copyright year, privacy and cookie policy']
+];
+const CHECK_NAME = Object.fromEntries(CHECKS.map(c => [c[0], c[1]]));
+const RESULTS = [['good', '✅', 'Good'], ['work', '⚠️', 'Needs work'], ['problem', '❌', 'Problem'], ['', '⏳', 'Not checked yet']];
+const RESULT = Object.fromEntries(RESULTS.map(r => [r[0], { icon: r[1], name: r[2] }]));
+const RENEWALS = [['domain', 'Domain'], ['hosting', 'Hosting'], ['ssl', 'SSL']];
 
 const uid = () => crypto.randomUUID();
 const pad = n => String(n).padStart(2, '0');
@@ -39,12 +56,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const configured = /^https:\/\//.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 40;
 const db = configured && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 let ME = null;
-let S = { people: [], projects: [], tasks: [], templates: [], workspaces: [] };
+let S = { people: [], projects: [], tasks: [], templates: [], workspaces: [], sites: null };
 // Website and developer settings stay in this browser until they are wired to the server.
 let L;
 try { L = JSON.parse(localStorage.getItem(LOCAL_KEY)) || null; } catch (e) { L = null; }
 if (!L) L = { webhooks: [], apiKey: 'tl_live_' + Math.random().toString(36).slice(2, 14), widget: { projectId: '', title: 'Request a website change', color: '#2E6A4E' } };
-const ui = { view: 'home', projectId: null, mode: 'list', openTask: null, armDelete: false, sideOpen: false, log: [], syncError: '' };
+const ui = { view: 'home', projectId: null, mode: 'list', openTask: null, openSite: null, armDelete: false, sideOpen: false, log: [], syncError: '', siteFilter: { status: '', seo: '', reviewer: '' } };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(LOCAL_KEY + '-ui')) || {}); } catch (e) {}
 
 const fromProject = r => ({ id: r.id, name: r.name, color: r.color, desc: r.description || '', workspaceId: r.workspace_id || '', owner: r.owner || '' });
@@ -52,8 +69,13 @@ const fromProject = r => ({ id: r.id, name: r.name, color: r.color, desc: r.desc
 const withWs = (row, id) => S.workspaces.length ? { ...row, workspace_id: id || null } : row;
 // owner is only sent once the email alerts database update has been run
 const toProject = p => withWs({ id: p.id, name: p.name, color: p.color, description: p.desc || '', ...(S.alerts ? { owner: p.owner || null } : {}) }, p.workspaceId);
-const fromTask = r => ({ id: r.id, projectId: r.project_id || '', workspaceId: r.workspace_id || '', createdBy: r.created_by || '', title: r.title, status: r.status, priority: r.priority, assignee: r.assignee || '', due: r.due || '', desc: r.description || '', subtasks: r.subtasks || [], created: r.created_at });
-const toTask = t => withWs({ id: t.id, project_id: t.projectId || null, title: t.title, status: t.status, priority: t.priority, assignee: t.assignee || null, due: t.due || null, description: t.desc || '', subtasks: t.subtasks }, t.workspaceId);
+const fromTask = r => ({ id: r.id, projectId: r.project_id || '', workspaceId: r.workspace_id || '', createdBy: r.created_by || '', title: r.title, status: r.status, priority: r.priority, assignee: r.assignee || '', due: r.due || '', desc: r.description || '', subtasks: r.subtasks || [], created: r.created_at, siteId: r.site_id || '', siteCheck: r.site_check || '' });
+// site_id is only sent once the site reviews database update has been run
+const toTask = t => withWs({ id: t.id, project_id: t.projectId || null, title: t.title, status: t.status, priority: t.priority, assignee: t.assignee || null, due: t.due || null, description: t.desc || '', subtasks: t.subtasks, ...(S.sites ? { site_id: t.siteId || null, site_check: t.siteCheck || null } : {}) }, t.workspaceId);
+const fromSite = r => ({ id: r.id, workspaceId: r.workspace_id || '', code: r.code, name: r.name || '', url: r.url || '', seo: !!r.seo_client, checks: r.checks || {}, plugins: r.plugin_count ?? '',
+  reviewedOn: r.reviewed_on || '', reviewer: r.reviewer || '', notes: r.notes || '', domain: r.domain_renewal || '', hosting: r.hosting_renewal || '', ssl: r.ssl_renewal || '', seoIssues: r.seo_issues || 0, upsell: !!r.upsell });
+const toSite = s => withWs({ id: s.id, code: s.code, name: s.name, url: s.url, seo_client: s.seo, checks: s.checks, plugin_count: s.plugins === '' ? null : Number(s.plugins),
+  reviewed_on: s.reviewedOn || null, reviewer: s.reviewer || null, notes: s.notes, domain_renewal: s.domain || null, hosting_renewal: s.hosting || null, ssl_renewal: s.ssl || null, seo_issues: Number(s.seoIssues) || 0, upsell: s.upsell }, s.workspaceId);
 const fromTemplate = r => ({ id: r.id, name: r.name, desc: r.description || '', tasks: r.tasks || [], workspaceId: r.workspace_id || '' });
 const toTemplate = t => withWs({ id: t.id, name: t.name, description: t.desc || '', tasks: t.tasks }, t.workspaceId);
 const fromPerson = r => ({ id: r.id, name: r.name || r.email || 'Teammate', color: r.color, email: r.email, alerts: r.email_alerts !== false });
@@ -69,9 +91,11 @@ async function loadAll() {
   if (err) throw err;
   const ws = await db.from('workspaces').select('*').order('position').order('created_at');
   if (ws.error) console.warn('Workspaces not set up yet', ws.error.message);
+  const si = await db.from('client_sites').select('*').order('code');
+  if (si.error) console.warn('Site reviews not set up yet', si.error.message);
   S = { people: pe.data.map(fromPerson), projects: pr.data.map(fromProject), tasks: ta.data.map(fromTask), templates: te.data.map(fromTemplate),
     workspaces: ws.error ? [] : ws.data.map(r => ({ id: r.id, name: r.name, color: r.color })),
-    alerts: pe.data.some(r => 'email_alerts' in r) };
+    alerts: pe.data.some(r => 'email_alerts' in r), sites: si.error ? null : si.data.map(fromSite) };
   if (S.workspaces.length && !S.workspaces.some(w => w.id === ui.workspace)) ui.workspace = S.workspaces[0].id;
 }
 function syncFailed(error) {
@@ -90,6 +114,7 @@ const saveTask = t => run(db.from('tasks').upsert(toTask(t)));
 const removeTask = id => run(db.from('tasks').delete().eq('id', id));
 const saveTemplate = t => run(db.from('templates').upsert(toTemplate(t)));
 const removeTemplate = id => run(db.from('templates').delete().eq('id', id));
+const saveSite = s => run(db.from('client_sites').upsert(toSite(s)));
 
 // Other people's changes arrive live; refresh quietly, but never while someone is typing.
 let reloadTimer, renderWhenIdle = false;
@@ -104,7 +129,7 @@ function isTyping() { const a = document.activeElement; return a && (a.tagName =
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWhenIdle && !isTyping()) { renderWhenIdle = false; render(); } }, 0));
 
 function saveLocal() {
-  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(L)); localStorage.setItem(LOCAL_KEY + '-ui', JSON.stringify({ view: ui.view, projectId: ui.projectId, mode: ui.mode, workspace: ui.workspace })); } catch (e) {}
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(L)); localStorage.setItem(LOCAL_KEY + '-ui', JSON.stringify({ view: ui.view, projectId: ui.projectId, mode: ui.mode, workspace: ui.workspace, siteFilter: ui.siteFilter })); } catch (e) {}
 }
 const person = id => S.people.find(p => p.id === id);
 const project = id => S.projects.find(p => p.id === id);
@@ -116,6 +141,8 @@ const inWs = id => !S.workspaces.length || id === ui.workspace;
 const wsProjects = () => S.projects.filter(p => inWs(p.workspaceId));
 const wsTasks = () => S.tasks.filter(t => inWs(taskWs(t)));
 const wsTemplates = () => S.templates.filter(t => !t.workspaceId || inWs(t.workspaceId));
+const site = id => (S.sites || []).find(s => s.id === id);
+const wsSites = () => (S.sites || []).filter(s => inWs(s.workspaceId));
 const initials = n => n.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
 function avatar(id) { const p = person(id); return p ? `<span class="avatar" style="background:${esc(p.color)}" title="${esc(p.name)}">${esc(initials(p.name))}</span>` : '<span class="avatar none" title="Unassigned">?</span>'; }
 function dueHtml(t) {
@@ -172,6 +199,7 @@ function renderSide() {
     <nav class="nav">
       ${nav('home', I.home, 'My tasks', `<span class="count">${open}</span>`)}
       ${nav('assigned', I.send, 'Assigned by me', `<span class="count">${wsTasks().filter(t => t.createdBy === ME && t.assignee !== ME && t.status !== 'done').length}</span>`)}
+      ${nav('sites', I.globe, 'Site reviews', S.sites && wsSites().some(x => siteState(x) === 'problem') ? `<span class="count bad" title="Sites with problems">${wsSites().filter(x => siteState(x) === 'problem').length}</span>` : '')}
       ${nav('templates', I.tpl, 'Templates')}
       ${nav('connect', I.plug, 'Connect website')}
     </nav>
@@ -202,6 +230,7 @@ function rowHtml(t, showProject) {
     <div class="row-title"><span class="t">${esc(t.title)}</span>
       ${t.subtasks.length ? `<span class="meta-sub">${I.sub}${done}/${t.subtasks.length}</span>` : ''}
       ${showProject && p ? `<span class="proj-chip"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}</span>` : ''}
+      ${t.siteId && site(t.siteId) ? `<span class="proj-chip site-chip">${I.globe}${esc(site(t.siteId).code)}</span>` : ''}
       ${showProject && t.createdBy && t.createdBy !== ME && person(t.createdBy) && t.assignee === ME ? `<span class="proj-chip">from ${esc(person(t.createdBy).name.split(' ')[0])}</span>` : ''}</div>
     <div class="row-meta">${t.priority !== 'low' && t.status !== 'done' ? `<span class="chip ${t.priority}">${t.priority === 'high' ? 'High' : 'Medium'}</span>` : ''}
       ${showProject ? `<span class="chip ${t.status}">${STATUS_NAME[t.status]}</span>` : ''}${avatar(t.assignee)}${dueHtml(t)}</div>
@@ -324,6 +353,155 @@ function renderConnect() {
     </section></div>`;
 }
 
+/* ---------- Site reviews ---------- */
+const checkVal = (s, key) => s.checks[key] || '';
+const checksDone = s => CHECKS.filter(([k]) => checkVal(s, k)).length;
+// problem: any ❌ · work: any ⚠️ · pending: something not checked yet · good: every check ✅
+function siteState(s) {
+  const vals = CHECKS.map(([k]) => checkVal(s, k));
+  return vals.includes('problem') ? 'problem' : vals.includes('work') ? 'work' : vals.includes('') ? 'pending' : 'good';
+}
+const seoBad = s => ['work', 'problem'].includes(checkVal(s, 'seo')) || s.seoIssues > 0;
+// Upsell: a non-SEO client whose audit found SEO problems, or one flagged by hand
+const siteUpsell = s => !s.seo && (s.upsell || seoBad(s));
+const siteHref = s => /^https?:\/\//i.test(s.url) ? s.url : 'https://' + s.url;
+const siteHost = s => s.url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+const siteTasks = s => S.tasks.filter(t => t.siteId === s.id);
+const checkTask = (s, key) => siteTasks(s).filter(t => t.siteCheck === key).sort((a, b) => (a.status === 'done') - (b.status === 'done'))[0];
+function renewalsDue(s, days = 30) { return RENEWALS.filter(([k]) => s[k] && dayDiff(s[k]) <= days).map(([k, label]) => ({ k, label, date: s[k], n: dayDiff(s[k]) })); }
+function renewalHtml(r) {
+  const when = r.n < 0 ? `expired ${dueLabel(r.date)}` : r.n === 0 ? 'today' : `in ${r.n} day${r.n === 1 ? '' : 's'} · ${dueLabel(r.date)}`;
+  return `<span class="renew ${r.n <= 7 ? 'urgent' : ''}">${esc(r.label)} ${when}</span>`;
+}
+function resultIcon(v, label) { const r = RESULT[v || '']; return `<span class="res res-${v || 'none'}" title="${esc(label ? `${label}: ${r.name}` : r.name)}" aria-label="${esc(label ? `${label}: ${r.name}` : r.name)}">${r.icon}</span>`; }
+function createCheckTask(s, key) {
+  const v = checkVal(s, key); const c = CHECKS.find(x => x[0] === key);
+  const desc = [`${RESULT[v].icon} ${c[1]} was marked "${RESULT[v].name}" in the site review for ${s.code}${s.name ? ` (${s.name})` : ''}.`, `What we check: ${c[2]}.`,
+    s.url ? `Site: ${siteHref(s)}` : '', key === 'plugins' && s.plugins !== '' ? `Plugins installed: ${s.plugins}` : '', key === 'seo' && s.seoIssues ? `Open SEO issues: ${s.seoIssues}` : '', s.notes ? `Review notes:\n${s.notes}` : ''].filter(Boolean).join('\n\n');
+  return addTask('', `${s.code}: fix ${c[1].toLowerCase()} (${RESULT[v].name.toLowerCase()})`, 'todo',
+    { workspaceId: s.workspaceId, siteId: s.id, siteCheck: key, assignee: s.reviewer || ME, priority: v === 'problem' ? 'high' : 'medium', desc });
+}
+
+function renderSites() {
+  if (!S.sites) return header('Site reviews', 'One place to see how healthy each client website is.') +
+    `<div class="content"><div class="empty"><b>One database update needed</b>Ask your Tasklane admin to run <code>supabase/005-site-reviews.sql</code> in the Supabase SQL Editor, then refresh this page.</div></div>`;
+  const all = wsSites(); const f = ui.siteFilter;
+  const total = all.length, full = all.filter(s => checksDone(s) === CHECKS.length).length;
+  const problems = all.filter(s => siteState(s) === 'problem');
+  const renewals = all.flatMap(s => renewalsDue(s).map(r => ({ ...r, s }))).sort((a, b) => a.n - b.n);
+  const seoFix = all.filter(s => s.seo && seoBad(s)), upsell = all.filter(siteUpsell);
+  const doneChecks = all.reduce((n, s) => n + checksDone(s), 0), pct = total ? Math.round(doneChecks / (total * CHECKS.length) * 100) : 0;
+  const list = all.filter(s => {
+    const st = siteState(s);
+    if (f.status === 'problem' && st !== 'problem') return false;
+    if (f.status === 'work' && !CHECKS.some(([k]) => checkVal(s, k) === 'work')) return false;
+    if (f.status === 'pending' && checksDone(s) === CHECKS.length) return false;
+    if (f.status === 'full' && checksDone(s) < CHECKS.length) return false;
+    if (f.status === 'good' && st !== 'good') return false;
+    if (f.status === 'renewal' && !renewalsDue(s).length) return false;
+    if (f.seo === 'seo' && !s.seo) return false;
+    if (f.seo === 'non' && s.seo) return false;
+    if (f.seo === 'upsell' && !siteUpsell(s)) return false;
+    if (f.reviewer === 'none' && s.reviewer) return false;
+    if (f.reviewer && f.reviewer !== 'none' && s.reviewer !== f.reviewer) return false;
+    return true;
+  });
+  const tile = (n, label, cls = '', sub = '') => `<div class="stat ${cls}"><b>${n}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const mini = (title, items, emptyText) => `<div class="panel mini"><h3>${title}<span class="n">${items.length}</span></h3>${items.length ? `<ul class="mini-list">${items.join('')}</ul>` : `<p class="hint">${emptyText}</p>`}</div>`;
+  const siteLink = (s, extra) => `<li><button class="mini-row" data-act="open-site" data-id="${s.id}"><b>${esc(s.code)}</b><span>${extra}</span></button></li>`;
+  const sel = (key, label, opts) => `<label class="filter"><span>${label}</span><select class="field" data-site-filter="${key}">${opts.map(([v, n]) => `<option value="${v}" ${f[key] === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+  const filtered = f.status || f.seo || f.reviewer;
+  const summary = `<div class="stats">
+      ${tile(total, 'client sites')}
+      ${tile(`${full}<i>/${total}</i>`, 'fully reviewed', full === total && total ? 'ok' : '')}
+      ${tile(problems.length, 'with problems', problems.length ? 'bad' : '')}
+      ${tile(renewals.length, 'renewals in 30 days', renewals.length ? 'warn' : '')}
+    </div>
+    <div class="overall"><div class="overall-head"><b>Review progress</b><span>${doneChecks} of ${total * CHECKS.length} checks done · ${pct}%</span></div>
+      <div class="progress big" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pct}%"></i></div></div>
+    <div class="minis">
+      ${mini('❌ Sites with problems', problems.map(s => siteLink(s, CHECKS.filter(([k]) => checkVal(s, k) === 'problem').map(c => esc(c[1])).join(', '))), 'No problems found so far.')}
+      ${mini('Upcoming renewals', renewals.map(r => siteLink(r.s, renewalHtml(r))), 'Nothing renews in the next 30 days.')}
+      ${mini('SEO issues to fix', seoFix.map(s => siteLink(s, [s.seoIssues ? `${s.seoIssues} open issue${s.seoIssues === 1 ? '' : 's'}` : '', ['work', 'problem'].includes(checkVal(s, 'seo')) ? `SEO review: ${RESULT[checkVal(s, 'seo')].name.toLowerCase()}` : ''].filter(Boolean).join(' · '))), 'SEO clients only. None to fix right now.')}
+      ${mini('Upsell opportunities', upsell.map(s => siteLink(s, `${s.seoIssues ? `${s.seoIssues} SEO issue${s.seoIssues === 1 ? '' : 's'} found` : 'SEO problems found'}`)), 'Non-SEO clients whose audit found SEO problems show here.')}
+    </div>`;
+  const filters = `<div class="filters">
+      ${sel('status', 'Status', [['', 'All sites'], ['problem', '❌ Has problems'], ['work', '⚠️ Needs work'], ['pending', '⏳ Not fully reviewed'], ['full', 'Fully reviewed'], ['good', '✅ All good'], ['renewal', 'Renewal in 30 days']])}
+      ${sel('seo', 'Client type', [['', 'All clients'], ['seo', 'SEO clients'], ['non', 'Non-SEO clients'], ['upsell', 'Upsell opportunities']])}
+      ${sel('reviewer', 'Reviewer', [['', 'Anyone'], ...S.people.map(p => [p.id, p.id === ME ? `${p.name} (me)` : p.name]), ['none', 'Not reviewed yet']])}
+      ${filtered ? `<button class="link-btn" data-act="clear-site-filter">Clear filters</button>` : ''}
+      <span class="filter-n">${filtered ? `${list.length} of ${total} sites` : ''}</span></div>`;
+  const table = list.length ? `<div class="sites-wrap"><table class="sites">
+      <thead><tr><th class="c-client">Client</th>${CHECKS.map(([k, n, h]) => `<th class="c-check" title="${esc(h)}"><span>${esc(n)}</span></th>`).join('')}<th>Reviewed</th><th>Open tasks</th></tr></thead>
+      <tbody>${list.map(s => {
+        const open = siteTasks(s).filter(t => t.status !== 'done').length; const rv = person(s.reviewer); const due = renewalsDue(s);
+        return `<tr class="${ui.openSite === s.id ? 'selected' : ''} st-${siteState(s)}" data-act="open-site" data-id="${s.id}" tabindex="0">
+          <td class="c-client"><div class="client"><b>${esc(s.code)}</b>${s.seo ? '<span class="tag-seo">SEO</span>' : ''}${siteUpsell(s) ? '<span class="tag-upsell">Upsell</span>' : ''}</div>
+            <div class="client-sub">${s.name ? `${esc(s.name)}${s.url ? ' · ' : ''}` : ''}${s.url ? `<a href="${esc(siteHref(s))}" target="_blank" rel="noopener" data-stop>${esc(siteHost(s))}</a>` : s.name ? '' : '<span class="hint">No URL yet</span>'}</div>
+            ${due.length ? `<div class="client-sub">${due.map(renewalHtml).join(' ')}</div>` : ''}</td>
+          ${CHECKS.map(([k, n]) => `<td class="c-check">${resultIcon(checkVal(s, k), n)}${k === 'plugins' && s.plugins !== '' ? `<small class="pc" title="Plugins installed">${s.plugins}</small>` : ''}</td>`).join('')}
+          <td class="c-rev">${s.reviewedOn ? `${rv ? avatar(rv.id) : ''}<span>${dueLabel(s.reviewedOn)}</span>` : '<span class="hint">Not yet</span>'}</td>
+          <td class="c-n">${open || '<span class="hint">0</span>'}</td></tr>`;
+      }).join('')}</tbody></table></div>`
+    : total ? '<div class="empty"><b>No sites match</b>Try a different filter.</div>'
+    : `<div class="empty"><b>No client sites yet</b><p style="margin:0 0 14px">Add each client website you're reviewing this year.</p><button class="btn primary" data-act="new-site">${I.plus}Add client site</button></div>`;
+  return header('Site reviews', `${curWs() ? esc(curWs().name) + ' · ' : ''}End-of-year health check for every client website. For our team only.`, `<button class="btn primary" data-act="new-site">${I.plus}Add client site</button>`) +
+    `<div class="content">${total ? summary + filters : ''}${table}</div>`;
+}
+
+function siteDrawer() {
+  const s = site(ui.openSite); if (!s) { ui.openSite = null; return ''; }
+  const tasks = siteTasks(s).sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+  const dateField = (k, label) => { const r = renewalsDue(s).find(x => x.k === k); return `<label for="s-${k}">${label}</label><div class="date-row"><input class="field" type="date" id="s-${k}" data-site-field="${k}" value="${esc(s[k])}">${r ? renewalHtml(r) : ''}</div>`; };
+  return `<div class="scrim" data-act="close-site"></div><aside class="drawer wide" role="dialog" aria-label="Client site review" data-key="site-${s.id}">
+    <div class="drawer-head"><span class="site-code">${esc(s.code)}</span>${s.seo ? '<span class="tag-seo">SEO client</span>' : ''}${siteUpsell(s) ? '<span class="tag-upsell">Upsell opportunity</span>' : ''}
+      <span class="hint">${checksDone(s)}/${CHECKS.length} checked</span>
+      <button class="icon-btn" style="margin-left:auto" data-act="close-site" aria-label="Close">${I.x}</button></div>
+    <div class="drawer-body">
+      <div class="fields">
+        <label for="s-code">Client code</label><input class="field" id="s-code" data-site-field="code" value="${esc(s.code)}" style="text-transform:uppercase">
+        <label for="s-name">Client name</label><input class="field" id="s-name" data-site-field="name" value="${esc(s.name)}" placeholder="Optional">
+        <label for="s-url">Site URL</label><div class="date-row"><input class="field" id="s-url" data-site-field="url" value="${esc(s.url)}" placeholder="example.com">${s.url ? `<a class="icon-btn" href="${esc(siteHref(s))}" target="_blank" rel="noopener" title="Open site" aria-label="Open site">${I.ext}</a>` : ''}</div>
+        <span></span><label class="inline-check"><input type="checkbox" data-site-field="seo" ${s.seo ? 'checked' : ''}> SEO client</label>
+      </div>
+      <div><div class="block-label">Review checklist <span>${checksDone(s)} of ${CHECKS.length}</span></div>
+        <div class="checks">${CHECKS.map(([k, n, h]) => {
+          const v = checkVal(s, k); const t = checkTask(s, k);
+          return `<div class="chk st-${v || 'none'}"><div class="chk-head"><div><b>${esc(n)}</b><small>${esc(h)}</small></div>
+            <div class="seg" role="group" aria-label="${esc(n)} result">${RESULTS.map(([rv, icon, name]) => `<button class="${v === rv ? 'on' : ''}" data-act="site-check" data-key="${k}" data-val="${rv}" aria-pressed="${v === rv}" title="${name}">${icon}<span>${name}</span></button>`).join('')}</div></div>
+            ${k === 'plugins' ? `<div class="chk-extra"><label for="s-plugins">Plugins installed</label><input class="field" type="number" min="0" id="s-plugins" data-site-field="plugins" value="${s.plugins}" style="width:90px"></div>` : ''}
+            ${k === 'seo' ? `<div class="chk-extra"><label for="s-seoIssues">Open SEO issues</label><input class="field" type="number" min="0" id="s-seoIssues" data-site-field="seoIssues" value="${s.seoIssues}" style="width:90px"></div>` : ''}
+            ${t ? `<button class="task-link ${t.status === 'done' ? 'is-done' : ''}" data-act="open-task" data-id="${t.id}">${I.check}<span>${esc(t.title)}</span><span class="chip ${t.status}">${STATUS_NAME[t.status]}</span>${avatar(t.assignee)}</button>` : ''}
+            ${(v === 'work' || v === 'problem') && (!t || t.status === 'done') ? `<button class="btn sm task-btn" data-act="site-task" data-key="${k}">${I.plus}Create task</button>` : ''}</div>`;
+        }).join('')}</div></div>
+      <div><div class="block-label">Review</div><div class="fields">
+        <label for="s-reviewedOn">Last reviewed</label><input class="field" type="date" id="s-reviewedOn" data-site-field="reviewedOn" value="${esc(s.reviewedOn)}">
+        <label for="s-reviewer">Reviewed by</label><select class="field" id="s-reviewer" data-site-field="reviewer"><option value="">Nobody yet</option>${S.people.map(x => `<option value="${x.id}" ${x.id === s.reviewer ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        <span></span><div><button class="btn sm" data-act="site-reviewed">${I.check}Reviewed today by me</button></div>
+      </div></div>
+      <div><div class="block-label"><label for="s-notes">Notes and issues found</label></div><textarea class="field" id="s-notes" data-site-field="notes" placeholder="What did the review find?">${esc(s.notes)}</textarea></div>
+      <div><div class="block-label">Renewal dates <span>highlighted when due within 30 days</span></div><div class="fields">
+        ${dateField('domain', 'Domain')}${dateField('hosting', 'Hosting')}${dateField('ssl', 'SSL')}
+      </div></div>
+      ${s.seo ? '' : `<div><div class="block-label">Upsell</div>
+        <label class="choice"><input type="checkbox" data-site-field="upsell" ${s.upsell ? 'checked' : ''}><span><b>Upsell opportunity</b><small>${seoBad(s) ? 'Flagged automatically: this non-SEO client has SEO problems.' : 'Turns on by itself when the SEO review is ⚠️ or ❌, or there are open SEO issues. Tick to flag it by hand.'}</small></span></label></div>`}
+      <div><div class="block-label">Tasks for this site <span>${tasks.filter(t => t.status !== 'done').length} open</span></div>
+        <div class="rows">${tasks.map(t => rowHtml(t, false)).join('')}<button class="add-row add-btn" data-act="site-add-task">${I.plus}<span>Add a task for ${esc(s.code)}</span></button></div></div>
+      <div><button class="btn danger ${ui.armDelete === s.id ? 'armed' : ''}" data-act="del-site" data-id="${s.id}">${ui.armDelete === s.id ? 'Click again to delete site' : 'Delete client site'}</button></div>
+    </div></aside>`;
+}
+function siteModal() {
+  return `<div class="modal-wrap" data-act="close-modal-bg"><form class="modal" data-form="site">
+    <h2>Add client site${curWs() ? ` <span class="hint">in ${esc(curWs().name)}</span>` : ''}</h2>
+    <div class="fields">
+      <label for="ns-code">Client code</label><input class="field" id="ns-code" name="code" required placeholder="e.g. MOS" style="text-transform:uppercase" autocomplete="off">
+      <label for="ns-name">Client name</label><input class="field" id="ns-name" name="name" placeholder="Optional" autocomplete="off">
+      <label for="ns-url">Site URL</label><input class="field" id="ns-url" name="url" placeholder="example.com" autocomplete="off">
+    </div>
+    <label class="choice"><input type="checkbox" name="seo"><span><b>SEO client</b><small>They pay us for SEO. SEO problems on other clients show as upsell opportunities.</small></span></label>
+    <div class="modal-actions"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Add site</button></div></form></div>`;
+}
+
 /* ---------- Drawer & modals ---------- */
 function renderLayer() {
   const layer = document.getElementById('layer');
@@ -333,9 +511,10 @@ function renderLayer() {
   if (ui.openTask && !t) ui.openTask = null; // deleted by someone else
   if (t) {
     const p = project(t.projectId);
-    html += `<div class="scrim" data-act="close-task"></div><aside class="drawer" role="dialog" aria-label="Task details">
+    html += `<div class="scrim" data-act="close-task"></div><aside class="drawer" role="dialog" aria-label="Task details" data-key="task-${t.id}">
       <div class="drawer-head"><button class="btn sm ${t.status === 'done' ? 'primary' : ''}" data-act="toggle" data-id="${t.id}">${I.check}${t.status === 'done' ? 'Completed' : 'Mark complete'}</button>
         <span class="proj-chip" style="margin-left:6px">${p ? `<span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}` : 'No project'}</span>
+        ${t.siteId && site(t.siteId) ? `<button class="btn sm" data-act="open-site" data-id="${t.siteId}" title="Open this client site">${I.globe}${esc(site(t.siteId).code)}${t.siteCheck ? ` · ${esc(CHECK_NAME[t.siteCheck] || '')}` : ''}</button>` : ''}
         <button class="icon-btn" style="margin-left:auto" data-act="close-task" aria-label="Close">${I.x}</button></div>
       <div class="drawer-body">
         <textarea class="title-input" id="d-title" rows="1" data-field="title">${esc(t.title)}</textarea>
@@ -354,6 +533,8 @@ function renderLayer() {
         <div><button class="btn danger ${ui.armDelete === t.id ? 'armed' : ''}" data-act="del-task" data-id="${t.id}">${ui.armDelete === t.id ? 'Click again to delete' : 'Delete task'}</button></div>
       </div></aside>`;
   }
+  if (!t && ui.openSite) html += siteDrawer();
+  if (ui.modal === 'site') html += siteModal();
   if (ui.modal === 'project') {
     html += `<div class="modal-wrap" data-act="close-modal-bg"><form class="modal" data-form="project">
       <h2>New project${curWs() ? ` <span class="hint">in ${esc(curWs().name)}</span>` : ''}</h2>
@@ -400,7 +581,11 @@ function renderLayer() {
       ${S.alerts ? `<label class="choice"><input type="checkbox" id="me-alerts" name="alerts" ${(ui.modalAlerts ?? me?.alerts) ? 'checked' : ''}><span><b>Email me when I'm assigned work</b><small>When a teammate gives you a task or a project${me?.email ? `, an email goes to ${esc(me.email)}` : ''}.</small></span></label>` : ''}
       <div class="modal-actions"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save</button></div></form></div>`;
   }
+  // Re-drawing the same drawer keeps its scroll position and skips the slide-in
+  const prev = layer.querySelector('.drawer'); const prevKey = prev?.dataset.key, prevScroll = prev?.querySelector('.drawer-body')?.scrollTop || 0;
   layer.innerHTML = html;
+  const next = layer.querySelector('.drawer');
+  if (next && prevKey && next.dataset.key === prevKey) { next.classList.add('still'); next.querySelector('.drawer-body').scrollTop = prevScroll; }
 }
 
 function render(keepLayer = false) {
@@ -408,7 +593,7 @@ function render(keepLayer = false) {
   const main = document.getElementById('main');
   const scroll = main.scrollTop;
   if (ui.view === 'project' && !wsProjects().some(p => p.id === ui.projectId)) ui.view = 'home';
-  main.innerHTML = ui.view === 'project' ? renderProject() : ui.view === 'assigned' ? renderAssigned() : ui.view === 'templates' ? renderTemplates() : ui.view === 'connect' ? renderConnect() : renderHome();
+  main.innerHTML = ui.view === 'project' ? renderProject() : ui.view === 'assigned' ? renderAssigned() : ui.view === 'templates' ? renderTemplates() : ui.view === 'connect' ? renderConnect() : ui.view === 'sites' ? renderSites() : renderHome();
   main.scrollTop = scroll;
   if (!keepLayer) renderLayer();
   saveLocal();
@@ -435,17 +620,27 @@ async function createProject(name, color, tp, owner = '') {
 function openModal(kind, extra = {}) { Object.assign(ui, { modal: kind, modalTpl: '', modalName: '', modalColor: COLORS[S.projects.length % COLORS.length], sideOpen: false }, extra); }
 
 document.addEventListener('click', e => {
+  if (e.target.closest('a[data-stop]')) return; // a site link inside a clickable row opens only the site
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, id = el.dataset.id;
-  if (!['del-task', 'del-template', 'del-project'].includes(act)) ui.armDelete = false;
+  if (!['del-task', 'del-template', 'del-project', 'del-site'].includes(act)) ui.armDelete = false;
   switch (act) {
-    case 'go': ui.view = el.dataset.view; ui.sideOpen = false; ui.openTask = null; break;
+    case 'go': ui.view = el.dataset.view; ui.sideOpen = false; ui.openTask = null; ui.openSite = null; break;
     case 'open-project': ui.view = 'project'; ui.projectId = id; ui.sideOpen = false; ui.openTask = null; break;
     case 'menu': ui.sideOpen = true; break;
-    case 'ws': ui.workspace = id; ui.openTask = null; if (ui.view === 'project') ui.view = 'home'; break;
+    case 'ws': ui.workspace = id; ui.openTask = null; ui.openSite = null; if (ui.view === 'project') ui.view = 'home'; break;
     case 'close-side': ui.sideOpen = false; break;
     case 'mode': ui.mode = el.dataset.mode; break;
     case 'open-task': ui.openTask = id; break;
+    case 'open-site': ui.openSite = id; ui.openTask = null; break;
+    case 'close-site': ui.openSite = null; break;
+    case 'new-site': openModal('site'); render(); document.getElementById('ns-code').focus(); return;
+    case 'site-check': { const s = site(ui.openSite); s.checks = { ...s.checks, [el.dataset.key]: el.dataset.val }; if (!s.checks[el.dataset.key]) delete s.checks[el.dataset.key]; saveSite(s); break; }
+    case 'site-task': { const s = site(ui.openSite); const t = createCheckTask(s, el.dataset.key); toast(`Task created${t.assignee === ME ? ' for you' : person(t.assignee) ? ` for ${person(t.assignee).name}` : ''}: ${t.title}`); break; }
+    case 'site-add-task': { const s = site(ui.openSite); const t = addTask('', `${s.code}: `, 'todo', { workspaceId: s.workspaceId, siteId: s.id, assignee: s.reviewer || ME }); ui.openTask = t.id; render(); const ti = document.getElementById('d-title'); ti.focus(); ti.setSelectionRange(ti.value.length, ti.value.length); return; }
+    case 'site-reviewed': { const s = site(ui.openSite); s.reviewedOn = dayStr(0); s.reviewer = ME; saveSite(s); toast(`${s.code} marked as reviewed today by you`); break; }
+    case 'del-site': if (ui.armDelete === id) { const s = site(id); S.sites = S.sites.filter(x => x.id !== id); S.tasks.forEach(t => { if (t.siteId === id) t.siteId = ''; }); ui.openSite = null; ui.armDelete = false; run(db.from('client_sites').delete().eq('id', id)); toast(`Deleted site: ${s.code}`); } else ui.armDelete = id; break;
+    case 'clear-site-filter': ui.siteFilter = { status: '', seo: '', reviewer: '' }; break;
     case 'close-task': ui.openTask = null; break;
     case 'toggle': { const t = task(id); setStatus(t, t.status === 'done' ? 'todo' : 'done'); saveTask(t); break; }
     case 'toggle-sub': { const t = task(ui.openTask); const s = t.subtasks.find(s => s.id === id); s.done = !s.done; saveTask(t); break; }
@@ -527,6 +722,11 @@ document.addEventListener('submit', async e => {
     run(db.from('profiles').update({ name: me.name, color: me.color, ...(S.alerts ? { email_alerts: me.alerts } : {}) }).eq('id', ME));
     ui.modal = null; toast('Name saved');
   }
+  if (kind === 'site') {
+    const s = { id: uid(), workspaceId: ui.workspace || '', code: v('code').toUpperCase(), name: v('name'), url: v('url'), seo: f.elements.seo.checked, checks: {}, plugins: '', reviewedOn: '', reviewer: '', notes: '', domain: '', hosting: '', ssl: '', seoIssues: 0, upsell: false };
+    S.sites.push(s); S.sites.sort((a, b) => a.code.localeCompare(b.code)); saveSite(s);
+    ui.modal = null; ui.openSite = s.id; toast(`Added ${s.code}. Fill in the checklist as you review it.`);
+  }
   if (kind === 'hook') { L.webhooks.push({ id: uid(), url: v('url'), event: f.elements.event.value }); toast('Notification added'); }
   if (kind === 'widget') {
     const pid = wsProjects().some(p => p.id === L.widget.projectId) ? L.widget.projectId : wsProjects()[0].id;
@@ -546,11 +746,22 @@ document.addEventListener('change', e => {
     // Typed fields keep the drawer as it is, so a click that caused the blur still lands.
     saveTask(t); render(k === 'title' || k === 'desc'); return;
   }
+  if (el.dataset.siteField) {
+    const s = site(ui.openSite); if (!s) return; const k = el.dataset.siteField;
+    if (el.type === 'checkbox') s[k] = el.checked;
+    else if (k === 'code') s.code = el.value.trim().toUpperCase() || s.code;
+    else if (k === 'plugins') s.plugins = el.value === '' ? '' : Math.max(0, parseInt(el.value, 10) || 0);
+    else if (k === 'seoIssues') s.seoIssues = Math.max(0, parseInt(el.value, 10) || 0);
+    else s[k] = el.type === 'date' || k === 'reviewer' ? el.value : el.value.trim();
+    saveSite(s); render(['name', 'url', 'notes'].includes(k)); return;
+  }
+  if (el.dataset.siteFilter) { ui.siteFilter[el.dataset.siteFilter] = el.value; render(); return; }
   if (el.dataset.widget) { L.widget[el.dataset.widget] = el.value; render(); }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (ui.modal) ui.modal = null; else if (ui.openTask) ui.openTask = null; else if (ui.sideOpen) ui.sideOpen = false; else return; render(); }
+  if (e.key === 'Escape') { if (ui.modal) ui.modal = null; else if (ui.openTask) ui.openTask = null; else if (ui.openSite) ui.openSite = null; else if (ui.sideOpen) ui.sideOpen = false; else return; render(); }
   if (e.key === 'Enter' && e.target.id === 'd-title') { e.preventDefault(); e.target.blur(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('tr[data-act]')) { e.preventDefault(); e.target.click(); }
 });
 
 /* Board drag and drop */

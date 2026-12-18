@@ -6,6 +6,7 @@ A simple task manager for projects and client work, inspired by Asana.
 - List and Board views (drag cards between columns)
 - "My tasks" view of everything assigned to you
 - Reusable project templates
+- Site reviews: a health dashboard for every client website (team only, see below)
 - A request form you can embed on a website, plus notifications and an API key (preview)
 
 Each business (IO Web and Website Ninja) has its own workspace with separate projects, tasks and templates; switch between them at the top of the menu. Tasks are stored in Supabase and shared by everyone on the team, with live updates.
@@ -14,7 +15,7 @@ Each business (IO Web and Website Ninja) has its own workspace with separate pro
 
 - `index.html`, `styles.css`, `app.js`: the app, served by GitHub Pages
 - `supabase/setup.sql`: run once in the Supabase SQL Editor to create everything for a new setup
-- `supabase/002-…`, `003-…`, `004-…`: updates for a database created by an earlier version (run each once, in order)
+- `supabase/002-…` to `005-…`: updates for a database created by an earlier version (run each once, in order)
 
 ## Adding a teammate
 
@@ -35,3 +36,16 @@ select vault.create_secret('Tasklane <tasks@your-verified-domain.com>', 'tasklan
 ```
 
 To change a value later, use `vault.update_secret` with the secret's id from `vault.secrets`. Each person can turn their own alerts off under Edit my profile.
+
+## Site reviews
+
+The Site reviews page tracks the end-of-year health check of every client website, in each business's workspace.
+
+- One row per client site, with its code, URL, an SEO client tag and eight checks: Security, Functionality, Analytics, Plugins (with plugin count), SEO review, Backups, Site speed, and Footer and legal. Each check is ✅ Good, ⚠️ Needs work, ❌ Problem or ⏳ Not checked yet.
+- Click a site to fill in its checklist, who reviewed it and when, notes, open SEO issues, and domain, hosting and SSL renewal dates. Dates due within 30 days are highlighted.
+- Non-SEO clients are flagged as an upsell opportunity when their SEO review is ⚠️ or ❌ or they have open SEO issues. You can also flag one by hand.
+- The summary at the top shows totals, sites with problems, upcoming renewals, SEO issues to fix, upsell opportunities and overall progress.
+- When a check is ⚠️ or ❌, Create task adds a task linked to that site and check, assigned to the site's reviewer (or you). It shows on the site and in My tasks.
+- Filter by status, SEO or non-SEO client, and reviewer.
+
+To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds MOS, SEA, MAY and MFIMX (SEO clients) and EBO to IO Web, so add their URLs on the page.
