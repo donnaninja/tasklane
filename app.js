@@ -377,10 +377,8 @@ function renewalHtml(r) {
 function resultIcon(v, label) { const r = RESULT[v || '']; return `<span class="res res-${v || 'none'}" title="${esc(label ? `${label}: ${r.name}` : r.name)}" aria-label="${esc(label ? `${label}: ${r.name}` : r.name)}">${r.icon}</span>`; }
 function createCheckTask(s, key) {
   const v = checkVal(s, key); const c = CHECKS.find(x => x[0] === key);
-  const desc = [`${RESULT[v].icon} ${c[1]} was marked "${RESULT[v].name}" in the site review for ${s.code}${s.name ? ` (${s.name})` : ''}.`, `What we check: ${c[2]}.`,
-    s.url ? `Site: ${siteHref(s)}` : '', key === 'plugins' && s.plugins !== '' ? `Plugins installed: ${s.plugins}` : '', key === 'seo' && s.seoIssues ? `Open SEO issues: ${s.seoIssues}` : '', s.notes ? `Review notes:\n${s.notes}` : ''].filter(Boolean).join('\n\n');
   return addTask('', `${s.code}: fix ${c[1].toLowerCase()} (${RESULT[v].name.toLowerCase()})`, 'todo',
-    { workspaceId: s.workspaceId, siteId: s.id, siteCheck: key, assignee: s.reviewer || ME, priority: v === 'problem' ? 'high' : 'medium', desc });
+    { workspaceId: s.workspaceId, siteId: s.id, siteCheck: key, assignee: s.reviewer || ME, priority: v === 'problem' ? 'high' : 'medium' });
 }
 
 function renderSites() {
