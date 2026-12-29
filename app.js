@@ -18,6 +18,7 @@ const I = {
   send: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/><path d="M14 3v10"/></svg>',
   globe: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.6 3.7 2.6 6S9.8 12.3 8 14C6.2 12.3 5.4 10.3 5.4 8S6.2 3.7 8 2z"/></svg>',
   ext: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5"/></svg>',
+  note: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h7l3 3v8H3z"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"/></svg>',
   logo: '<svg viewBox="0 0 16 16" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round"><path d="M3 5h7M3 8h10M3 11h5"/></svg>'
 };
 const STATUSES = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
@@ -51,6 +52,10 @@ function dueLabel(s) {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+/* Notes: a template line like "Check sitemap. Tip: use Yoast" keeps the tip as the item's note. */
+function splitNote(line) { const m = line.match(/^(.*?)\s*\b((?:Tip|Note)s?:\s*.*)$/i); return m && m[1] ? { title: m[1].replace(/[\s.]+$/, '') || m[1], note: m[2] } : { title: line, note: '' }; }
+const tplSub = s => typeof s === 'string' ? { title: s, note: '' } : { title: s.title || '', note: s.note || '' };
+const hasNote = t => !!(t.desc && t.desc.trim()) || t.subtasks.some(s => s.note && s.note.trim());
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- Data ---------- */
@@ -230,6 +235,7 @@ function rowHtml(t, showProject) {
     <button class="check ${t.status === 'done' ? 'on' : ''}" data-act="toggle" data-id="${t.id}" aria-label="Mark complete">${I.check}</button>
     <div class="row-title"><span class="t">${esc(t.title)}</span>
       ${t.subtasks.length ? `<span class="meta-sub">${I.sub}${done}/${t.subtasks.length}</span>` : ''}
+      ${hasNote(t) ? `<span class="meta-sub" title="Has notes">${I.note}</span>` : ''}
       ${showProject && p ? `<span class="proj-chip"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}</span>` : ''}
       ${t.siteId && site(t.siteId) ? `<span class="proj-chip site-chip">${I.globe}${esc(site(t.siteId).code)}</span>` : ''}
       ${showProject && t.createdBy && t.createdBy !== ME && person(t.createdBy) && t.assignee === ME ? `<span class="proj-chip">from ${esc(person(t.createdBy).name.split(' ')[0])}</span>` : ''}</div>
@@ -288,7 +294,7 @@ function renderProject() {
         ${list.map(t => { const d = t.subtasks.filter(s => s.done).length; return `<div class="card ${t.status === 'done' ? 'is-done' : ''}" draggable="true" data-act="open-task" data-id="${t.id}">
           <div class="card-title">${esc(t.title)}</div>
           ${t.subtasks.length ? `<div class="progress" title="${d} of ${t.subtasks.length} subtasks done"><i style="width:${d / t.subtasks.length * 100}%"></i></div>` : ''}
-          <div class="card-foot">${avatar(t.assignee)}${t.priority !== 'low' && t.status !== 'done' ? `<span class="chip ${t.priority}">${t.priority === 'high' ? 'High' : 'Medium'}</span>` : ''}${t.subtasks.length ? `<span class="meta-sub">${I.sub}${d}/${t.subtasks.length}</span>` : ''}${dueHtml(t)}</div></div>`; }).join('')}
+          <div class="card-foot">${avatar(t.assignee)}${t.priority !== 'low' && t.status !== 'done' ? `<span class="chip ${t.priority}">${t.priority === 'high' ? 'High' : 'Medium'}</span>` : ''}${t.subtasks.length ? `<span class="meta-sub">${I.sub}${d}/${t.subtasks.length}</span>` : ''}${hasNote(t) ? `<span class="meta-sub" title="Has notes">${I.note}</span>` : ''}${dueHtml(t)}</div></div>`; }).join('')}
         <button class="col-add" data-act="quick-add" data-status="${key}">${I.plus}Add task</button></div>`;
     }).join('')}</div></div>`;
   }
@@ -531,9 +537,10 @@ function renderLayer() {
           ${t.createdBy && person(t.createdBy) ? `<label>Created by</label><span>${esc(person(t.createdBy).name)}</span>` : ''}
           <label for="d-project">Project</label><select class="field" id="d-project" data-field="projectId"><option value="">No project</option>${S.projects.filter(x => x.id === t.projectId || inWs(x.workspaceId)).map(x => `<option value="${x.id}" ${x.id === t.projectId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         </div>
-        <div><div class="block-label"><label for="d-desc">Description</label></div><textarea class="field" id="d-desc" data-field="desc" placeholder="Add details, links or notes…">${esc(t.desc)}</textarea></div>
+        <div><div class="block-label"><label for="d-desc">Notes</label></div><textarea class="field notes-box" id="d-desc" data-field="desc" placeholder="Add notes, tips, links or what you found…">${esc(t.desc)}</textarea></div>
         <div><div class="block-label">Subtasks <span>${t.subtasks.filter(s => s.done).length}/${t.subtasks.length}</span></div>
-          <div class="subs">${t.subtasks.map(s => `<div class="sub ${s.done ? 'done' : ''}"><button class="check ${s.done ? 'on' : ''}" data-act="toggle-sub" data-id="${s.id}" aria-label="Toggle subtask">${I.check}</button><span>${esc(s.title)}</span><button class="icon-btn" data-act="del-sub" data-id="${s.id}" aria-label="Remove subtask">${I.x}</button></div>`).join('')}
+          <div class="subs">${t.subtasks.map(s => { const open = ui.openNote === s.id; const note = s.note || ''; return `<div class="sub-wrap"><div class="sub ${s.done ? 'done' : ''}"><button class="check ${s.done ? 'on' : ''}" data-act="toggle-sub" data-id="${s.id}" aria-label="Toggle subtask">${I.check}</button><span>${esc(s.title)}</span><button class="icon-btn note-btn ${note.trim() ? 'has' : ''}" data-act="sub-note" data-id="${s.id}" aria-label="${note.trim() ? 'Edit note' : 'Add a note'}" title="${note.trim() ? 'Edit note' : 'Add a note'}">${I.note}</button><button class="icon-btn" data-act="del-sub" data-id="${s.id}" aria-label="Remove subtask">${I.x}</button></div>
+            ${open ? `<textarea class="field sub-note-input" id="sn-${s.id}" data-sub-note="${s.id}" placeholder="Add a note for this subtask…">${esc(note)}</textarea>` : note.trim() ? `<div class="sub-note" data-act="sub-note" data-id="${s.id}" title="Click to edit">${esc(note)}</div>` : ''}</div>`; }).join('')}
           <form class="add-row" data-form="sub">${I.plus}<input id="d-newsub" name="title" placeholder="Add a subtask…" autocomplete="off"></form></div></div>
         <div><button class="btn danger ${ui.armDelete === t.id ? 'armed' : ''}" data-act="del-task" data-id="${t.id}">${ui.armDelete === t.id ? 'Click again to delete' : 'Delete task'}</button></div>
       </div></aside>`;
@@ -572,8 +579,8 @@ function renderLayer() {
       <h2>New template</h2>
       <div class="form-grid"><label for="nt-name">Template name</label><input class="field" id="nt-name" name="name" required placeholder="e.g. Monthly website care"></div>
       <div class="form-grid"><label for="nt-desc">Short description</label><input class="field" id="nt-desc" name="desc" placeholder="What is it for?"></div>
-      <div class="form-grid"><label for="nt-tasks">Tasks</label><textarea class="field" id="nt-tasks" name="tasks" required style="min-height:150px;font-family:var(--f-mono);font-size:13px" placeholder="Update plugins\n- Back up first\n- Check site after\nReview analytics\nSend report to client"></textarea>
-        <p class="hint">One task per line. Start a line with a dash to make it a subtask of the task above it.</p></div>
+      <div class="form-grid"><label for="nt-tasks">Tasks</label><textarea class="field" id="nt-tasks" name="tasks" required style="min-height:150px;font-family:var(--f-mono);font-size:13px" placeholder="Update plugins\n- Back up first\n> Use UpdraftPlus\n- Check site after\nReview analytics\nSend report to client"></textarea>
+        <p class="hint">One task per line. Start a line with a dash to make it a subtask of the task above it. Start a line with &gt; to add a note to the line above it. A "Tip:" in a line becomes its note too.</p></div>
       ${S.workspaces.length > 1 ? `<div class="form-grid"><label for="nt-ws">Use for</label><select class="field" id="nt-ws" name="ws"><option value="${ui.workspace}">${esc(curWs()?.name || '')} only</option><option value="">Both businesses</option></select></div>` : ''}
       <div class="modal-actions"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save template</button></div></form></div>`;
   }
@@ -616,7 +623,7 @@ function setStatus(t, status) {
 async function createProject(name, color, tp, owner = '') {
   const p = { id: uid(), name, color, desc: tp ? `Started from the "${tp.name}" template.` : '', workspaceId: ui.workspace || '', owner };
   const tasks = tp ? tp.tasks.map(x => ({ id: uid(), projectId: p.id, workspaceId: p.workspaceId, createdBy: ME, title: x.title, status: 'todo', assignee: owner, due: x.offset == null ? '' : dayStr(x.offset),
-    priority: x.priority || 'medium', desc: '', subtasks: (x.subtasks || []).map(s => ({ id: uid(), title: s, done: false })), created: new Date().toISOString() })) : [];
+    priority: x.priority || 'medium', desc: x.note || '', subtasks: (x.subtasks || []).map(tplSub).map(s => ({ id: uid(), title: s.title, note: s.note, done: false })), created: new Date().toISOString() })) : [];
   S.projects.push(p); S.tasks.push(...tasks);
   const { error } = await db.from('projects').insert(toProject(p));
   if (error) return syncFailed(error);
@@ -636,7 +643,7 @@ document.addEventListener('click', e => {
     case 'ws': ui.workspace = id; ui.openTask = null; ui.openSite = null; if (ui.view === 'project') ui.view = 'home'; break;
     case 'close-side': ui.sideOpen = false; break;
     case 'mode': ui.mode = el.dataset.mode; break;
-    case 'open-task': ui.openTask = id; break;
+    case 'open-task': ui.openTask = id; ui.openNote = null; break;
     case 'open-site': ui.openSite = id; ui.openTask = null; break;
     case 'close-site': ui.openSite = null; break;
     case 'new-site': openModal('site'); render(); document.getElementById('ns-code').focus(); return;
@@ -649,6 +656,7 @@ document.addEventListener('click', e => {
     case 'close-task': ui.openTask = null; break;
     case 'toggle': { const t = task(id); setStatus(t, t.status === 'done' ? 'todo' : 'done'); saveTask(t); break; }
     case 'toggle-sub': { const t = task(ui.openTask); const s = t.subtasks.find(s => s.id === id); s.done = !s.done; saveTask(t); break; }
+    case 'sub-note': { ui.openNote = ui.openNote === id ? null : id; render(); document.getElementById('sn-' + id)?.focus(); return; }
     case 'del-sub': { const t = task(ui.openTask); t.subtasks = t.subtasks.filter(s => s.id !== id); saveTask(t); break; }
     case 'del-task': if (ui.armDelete === id) { const t = task(id); S.tasks = S.tasks.filter(x => x.id !== id); ui.openTask = null; ui.armDelete = false; removeTask(id); toast(`Deleted: ${t.title}`); } else ui.armDelete = id; break;
     case 'del-project': if (ui.armDelete === id) { const p = project(id); S.projects = S.projects.filter(x => x.id !== id); S.tasks = S.tasks.filter(t => t.projectId !== id); ui.view = 'home'; ui.armDelete = false; run(db.from('projects').delete().eq('id', id)); toast(`Deleted project: ${p.name}`); } else ui.armDelete = id; break;
@@ -665,7 +673,7 @@ document.addEventListener('click', e => {
     case 'del-template': if (ui.armDelete === id) { S.templates = S.templates.filter(x => x.id !== id); ui.armDelete = false; removeTemplate(id); toast('Template deleted'); } else ui.armDelete = id; break;
     case 'save-template': {
       const p = project(ui.projectId); const list = S.tasks.filter(t => t.projectId === p.id);
-      const tp = { id: uid(), name: p.name, desc: `Saved from the ${p.name} project.`, workspaceId: p.workspaceId, tasks: list.map(t => ({ title: t.title, priority: t.priority, offset: t.due ? Math.max(0, dayDiff(t.due)) : null, subtasks: t.subtasks.map(s => s.title) })) };
+      const tp = { id: uid(), name: p.name, desc: `Saved from the ${p.name} project.`, workspaceId: p.workspaceId, tasks: list.map(t => ({ title: t.title, priority: t.priority, offset: t.due ? Math.max(0, dayDiff(t.due)) : null, note: t.desc || '', subtasks: t.subtasks.map(s => s.note ? { title: s.title, note: s.note } : s.title) })) };
       S.templates.push(tp); saveTemplate(tp);
       toast(`Saved "${p.name}" as a template with ${list.length} tasks`); break;
     }
@@ -714,8 +722,12 @@ document.addEventListener('submit', async e => {
   if (kind === 'template') {
     const tasks = [];
     f.elements.tasks.value.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
-      if (/^[-*•]\s*/.test(l) && tasks.length) tasks[tasks.length - 1].subtasks.push(l.replace(/^[-*•]\s*/, ''));
-      else tasks.push({ title: l.replace(/^[-*•]\s*/, ''), priority: 'medium', offset: null, subtasks: [] });
+      const last = tasks[tasks.length - 1], text = l.replace(/^[-*•>]\s*/, '');
+      // A line starting with ">" adds a note to the task or subtask above it
+      if (/^>/.test(l) && last) { const sub = last.subtasks[last.subtasks.length - 1]; const add = (a, b) => a ? `${a}\n${b}` : b; if (sub) sub.note = add(sub.note, text); else last.note = add(last.note, text); return; }
+      const { title, note } = splitNote(text);
+      if (/^[-*•]\s*/.test(l) && last) last.subtasks.push({ title, note });
+      else tasks.push({ title, note, priority: 'medium', offset: null, subtasks: [] });
     });
     const tp = { id: uid(), name: v('name'), desc: v('desc'), tasks, workspaceId: f.elements.ws ? f.elements.ws.value : '' };
     S.templates.push(tp); saveTemplate(tp);
@@ -759,6 +771,10 @@ document.addEventListener('change', e => {
     else if (k === 'seoIssues') s.seoIssues = Math.max(0, parseInt(el.value, 10) || 0);
     else s[k] = el.type === 'date' || k === 'reviewer' || k === 'schedule' ? el.value : el.value.trim();
     saveSite(s); render(['name', 'url', 'notes'].includes(k)); return;
+  }
+  if (el.dataset.subNote) {
+    const t = task(ui.openTask); const s = t?.subtasks.find(x => x.id === el.dataset.subNote); if (!s) return;
+    s.note = el.value.trim(); saveTask(t); render(true); return;
   }
   if (el.dataset.siteFilter) { ui.siteFilter[el.dataset.siteFilter] = el.value; render(); return; }
   if (el.dataset.widget) { L.widget[el.dataset.widget] = el.value; render(); }

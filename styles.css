@@ -156,6 +156,12 @@ textarea.field { min-height: 90px; resize: vertical; line-height: 1.5; }
 .sub.done span { color: var(--muted); text-decoration: line-through; }
 .sub .icon-btn { opacity: .5; }
 .sub:hover .icon-btn { opacity: 1; }
+.sub-wrap { border-bottom: 1px solid var(--line); }
+.sub-wrap .sub { border-bottom: 0; }
+.sub .note-btn.has { opacity: 1; color: var(--accent); }
+.sub-note { margin: -2px 10px 8px 38px; padding: 6px 9px; font-size: 13px; color: var(--muted); background: var(--sunken); border-radius: 7px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; line-height: 1.45; }
+.sub-note-input { display: block; margin: 0 10px 8px 38px; width: calc(100% - 48px); min-height: 64px !important; font-size: 13px; }
+textarea.notes-box { min-height: 120px; }
 
 /* Modal */
 .modal-wrap { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(10,15,12,.35); padding: 16px; }
