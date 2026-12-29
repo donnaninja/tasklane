@@ -43,9 +43,10 @@ The Site reviews page tracks the end-of-year health check of every client websit
 
 - One row per client site, with its code, URL, an SEO client tag and eight checks: Security, Functionality, Analytics, Plugins (with plugin count), SEO review, Backups, Site speed, and Footer and legal. Each check is ✅ Good, ⚠️ Needs work, ❌ Problem, ➖ Not needed for this site, or ⏳ Not checked yet.
 - Click a site to fill in its checklist, who reviewed it and when, notes, open SEO issues, and domain, hosting and SSL renewal dates. Dates due within 30 days are highlighted.
+- Each checklist item (Security, Functionality and so on) has its own notes box. Notes save when you click away, and a small dot on the dashboard icon shows a check has a note (hover to read it).
 - Non-SEO clients are flagged as an upsell opportunity when their SEO review is ⚠️ or ❌ or they have open SEO issues. You can also flag one by hand.
 - The summary at the top shows totals, sites with problems, upcoming renewals, SEO issues to fix, upsell opportunities and overall progress.
-- When a check is ⚠️ or ❌, Create task adds a task linked to that site and check, assigned to the site's reviewer (or you). It shows on the site and in My tasks.
+- When a check is ⚠️ or ❌, Create task adds a task linked to that site and check, assigned to the site's reviewer (or you), with an empty note for you to fill in. It shows on the site and in My tasks.
 - Sites are grouped into weekly and quarterly reviews. Filter by status, SEO or non-SEO client, review schedule and reviewer.
 
 To switch it on for an existing setup, run `supabase/005-site-reviews.sql` once in the Supabase SQL Editor. It adds our 29 websites, split into 11 reviewed weekly and 18 reviewed quarterly, to IO Web, with MOS, SEA, MAY and MFIMX marked as SEO clients. Codes other than MOS, SEA, MAY, MFIMX and EBO are suggestions you can change. Running it again only adds sites whose code isn't there yet.
