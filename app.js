@@ -363,6 +363,8 @@ function renderConnect() {
 /* ---------- Site reviews ---------- */
 const checkVal = (s, key) => s.checks[key] || '';
 const checksDone = s => CHECKS.filter(([k]) => checkVal(s, k)).length;
+// Each checklist item can have its own note, kept with the results as checks.notes = { security: '...', ... }
+const checkNote = (s, key) => (s.checks.notes || {})[key] || '';
 // problem: any ❌ · work: any ⚠️ · pending: something not checked yet · good: every check ✅ or not needed
 function siteState(s) {
   const vals = CHECKS.map(([k]) => checkVal(s, k));
@@ -380,13 +382,12 @@ function renewalHtml(r) {
   const when = r.n < 0 ? `expired ${dueLabel(r.date)}` : r.n === 0 ? 'today' : `in ${r.n} day${r.n === 1 ? '' : 's'} · ${dueLabel(r.date)}`;
   return `<span class="renew ${r.n <= 7 ? 'urgent' : ''}">${esc(r.label)} ${when}</span>`;
 }
-function resultIcon(v, label) { const r = RESULT[v || '']; return `<span class="res res-${v || 'none'}" title="${esc(label ? `${label}: ${r.name}` : r.name)}" aria-label="${esc(label ? `${label}: ${r.name}` : r.name)}">${r.icon}</span>`; }
+function resultIcon(v, label, note) { const r = RESULT[v || '']; const txt = (label ? `${label}: ${r.name}` : r.name) + (note ? ` · Note: ${note}` : '');
+  return `<span class="res res-${v || 'none'}${note ? ' has-note' : ''}" title="${esc(txt)}" aria-label="${esc(txt)}">${r.icon}</span>`; }
 function createCheckTask(s, key) {
   const v = checkVal(s, key); const c = CHECKS.find(x => x[0] === key);
-  const desc = [`${RESULT[v].icon} ${c[1]} was marked "${RESULT[v].name}" in the site review for ${s.code}${s.name ? ` (${s.name})` : ''}.`, `What we check: ${c[2]}.`,
-    s.url ? `Site: ${siteHref(s)}` : '', key === 'plugins' && s.plugins !== '' ? `Plugins installed: ${s.plugins}` : '', key === 'seo' && s.seoIssues ? `Open SEO issues: ${s.seoIssues}` : '', s.notes ? `Review notes:\n${s.notes}` : ''].filter(Boolean).join('\n\n');
   return addTask('', `${s.code}: fix ${c[1].toLowerCase()} (${RESULT[v].name.toLowerCase()})`, 'todo',
-    { workspaceId: s.workspaceId, siteId: s.id, siteCheck: key, assignee: s.reviewer || ME, priority: v === 'problem' ? 'high' : 'medium', desc });
+    { workspaceId: s.workspaceId, siteId: s.id, siteCheck: key, assignee: s.reviewer || ME, priority: v === 'problem' ? 'high' : 'medium' });
 }
 
 function renderSites() {
@@ -448,7 +449,7 @@ function renderSites() {
           <td class="c-client"><div class="client"><b>${esc(s.code)}</b>${s.seo ? '<span class="tag-seo">SEO</span>' : ''}${siteUpsell(s) ? '<span class="tag-upsell">Upsell</span>' : ''}</div>
             <div class="client-sub">${s.name ? `${esc(s.name)}${s.url ? ' · ' : ''}` : ''}${s.url ? `<a href="${esc(siteHref(s))}" target="_blank" rel="noopener" data-stop>${esc(siteHost(s))}</a>` : s.name ? '' : '<span class="hint">No URL yet</span>'}</div>
             ${due.length ? `<div class="client-sub">${due.map(renewalHtml).join(' ')}</div>` : ''}</td>
-          ${CHECKS.map(([k, n]) => `<td class="c-check">${resultIcon(checkVal(s, k), n)}${k === 'plugins' && s.plugins !== '' ? `<small class="pc" title="Plugins installed">${s.plugins}</small>` : ''}</td>`).join('')}
+          ${CHECKS.map(([k, n]) => `<td class="c-check">${resultIcon(checkVal(s, k), n, checkNote(s, k))}${k === 'plugins' && s.plugins !== '' ? `<small class="pc" title="Plugins installed">${s.plugins}</small>` : ''}</td>`).join('')}
           <td class="c-rev">${s.reviewedOn ? `${rv ? avatar(rv.id) : ''}<span>${dueLabel(s.reviewedOn)}</span>` : '<span class="hint">Not yet</span>'}</td>
           <td class="c-n">${open || '<span class="hint">0</span>'}</td></tr>`;
       }).join('')}</tbody>` : ''; }).join('')}</table></div>`
@@ -481,6 +482,7 @@ function siteDrawer() {
             <div class="seg" role="group" aria-label="${esc(n)} result">${RESULTS.map(([rv, icon, name]) => `<button class="${v === rv ? 'on' : ''}" data-act="site-check" data-key="${k}" data-val="${rv}" aria-pressed="${v === rv}" title="${name}">${icon}<span>${name}</span></button>`).join('')}</div></div>
             ${k === 'plugins' ? `<div class="chk-extra"><label for="s-plugins">Plugins installed</label><input class="field" type="number" min="0" id="s-plugins" data-site-field="plugins" value="${s.plugins}" style="width:90px"></div>` : ''}
             ${k === 'seo' ? `<div class="chk-extra"><label for="s-seoIssues">Open SEO issues</label><input class="field" type="number" min="0" id="s-seoIssues" data-site-field="seoIssues" value="${s.seoIssues}" style="width:90px"></div>` : ''}
+            <textarea class="field chk-note" rows="1" data-check-note="${k}" aria-label="${esc(n)} notes" placeholder="Notes for ${esc(n)}">${esc(checkNote(s, k))}</textarea>
             ${t ? `<button class="task-link ${t.status === 'done' ? 'is-done' : ''}" data-act="open-task" data-id="${t.id}">${I.check}<span>${esc(t.title)}</span><span class="chip ${t.status}">${STATUS_NAME[t.status]}</span>${avatar(t.assignee)}</button>` : ''}
             ${(v === 'work' || v === 'problem') && (!t || t.status === 'done') ? `<button class="btn sm task-btn" data-act="site-task" data-key="${k}">${I.plus}Create task</button>` : ''}</div>`;
         }).join('')}</div></div>
@@ -775,6 +777,13 @@ document.addEventListener('change', e => {
   if (el.dataset.subNote) {
     const t = task(ui.openTask); const s = t?.subtasks.find(x => x.id === el.dataset.subNote); if (!s) return;
     s.note = el.value.trim(); saveTask(t); render(true); return;
+  }
+  if (el.dataset.checkNote) {
+    const s = site(ui.openSite); if (!s) return; const k = el.dataset.checkNote; const notes = { ...(s.checks.notes || {}) };
+    if (el.value.trim()) notes[k] = el.value.trim(); else delete notes[k];
+    s.checks = { ...s.checks, notes }; if (!Object.keys(notes).length) delete s.checks.notes;
+    // Typed notes keep the drawer as it is, so a click that caused the blur still lands.
+    saveSite(s); render(true); return;
   }
   if (el.dataset.siteFilter) { ui.siteFilter[el.dataset.siteFilter] = el.value; render(); return; }
   if (el.dataset.widget) { L.widget[el.dataset.widget] = el.value; render(); }
